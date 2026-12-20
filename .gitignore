@@ -1,0 +1,21 @@
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python caches and build output
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# Generated exports
+exports/
+*.mp4
+
+# OS / editor files
+.DS_Store
+.idea/
+.vscode/

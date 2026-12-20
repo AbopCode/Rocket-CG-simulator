@@ -1,0 +1,569 @@
+# =============================================================================
+#  Rocket CG Simulator - vehicle, engine and propellant data
+# =============================================================================
+#  This file is meant to be edited.  Every number is written as
+#
+#      some_value: {v: <number>, src: "<reference key> - <note>", est: <bool>}
+#
+#    v    the value in SI units (kg, m, N, s) unless the key says otherwise
+#    src  where it came from (keys are listed under `references`)
+#    est  false = a published figure (possibly unit-converted / rounded)
+#         true  = estimated, derived from other figures, or chosen to make the
+#                 model consistent.  The app lists all `est: true` values in
+#                 the "Data sources" tab so they are easy to spot.
+#
+#  Conventions
+#    * Stages are listed bottom (first stage) -> top (last stage).
+#    * Stage `length_m` is the stage structure.  First-stage engines sit
+#      inside that length; upper-stage engine bells hang below the stage into
+#      the interstage underneath (as on the real vehicles).
+#    * `tank_order` lists tanks from top to bottom.
+#    * `burn_time_s` acts as a cap: a stage cuts off when it reaches its
+#      residual propellant OR this burn duration, whichever comes first.
+#    * Compiled from the public sources below.  Check any number you quote in
+#      a report against the original source.
+# =============================================================================
+
+format_version: 1
+
+references:
+  NASA-SLS-RG:  "NASA, Space Launch System Reference Guide (2022 edition)"
+  NASA-ART1:    "NASA, Artemis I Press Kit / launch timeline (2022)"
+  AR-RS25:      "Aerojet Rocketdyne, RS-25 engine data sheet (109% RPL)"
+  NG-SRB:       "Northrop Grumman, SLS five-segment solid rocket booster fact sheet"
+  AR-RL10:      "Aerojet Rocketdyne, RL10 engine data sheet (RL10B-2)"
+  NASA-ICPS:    "NASA / ULA, Interim Cryogenic Propulsion Stage fact sheet"
+  ISRO-LVM3:    "ISRO, LVM3 launch vehicle page (isro.gov.in)"
+  ISRO-CH3:     "ISRO, LVM3-M4 / Chandrayaan-3 mission brochure and flight sequence (2023)"
+  ISRO-ENG:     "ISRO / LPSC, Vikas and CE-20 engine descriptions"
+  SPX-F9:       "SpaceX, Falcon 9 vehicle page (spacex.com/vehicles/falcon-9)"
+  SPX-UG:       "SpaceX, Falcon User's Guide (2021)"
+  SPX-WEB:      "SpaceX launch webcasts (typical Starlink mission timeline)"
+  NASA-SATV:    "NASA MSFC, Saturn V Flight Manual SA-503 (1968)"
+  NASA-AS506:   "NASA MSFC, Saturn V Launch Vehicle Flight Evaluation Report AS-506 / Apollo 11 (MPR-SAT-FE-69-9)"
+  NASA-F1:      "NASA MSFC / Rocketdyne, F-1 engine fact sheet"
+  NASA-J2:      "NASA MSFC / Rocketdyne, J-2 engine fact sheet"
+  WIKI:         "Wikipedia article on the vehicle / engine (secondary source)"
+  USSA76:       "NOAA/NASA/USAF, U.S. Standard Atmosphere 1976"
+  TEXT:         "Standard engineering textbook value"
+  EST:          "Estimate made for this app (see note)"
+
+# -----------------------------------------------------------------------------
+# Propellants: density (for tank sizing and liquid levels) and x-ray colour
+# -----------------------------------------------------------------------------
+propellants:
+  LOX:   {name: "Liquid oxygen",            density: {v: 1141, src: "TEXT - at normal boiling point", est: false}, color: "#9fd4ff"}
+  LH2:   {name: "Liquid hydrogen",          density: {v: 70.85, src: "TEXT - at normal boiling point", est: false}, color: "#e6f7ff"}
+  RP1:   {name: "RP-1 kerosene",            density: {v: 810, src: "TEXT - typical RP-1 (chilled RP-1 on Falcon 9 is denser)", est: false}, color: "#f2b441"}
+  N2O4:  {name: "Nitrogen tetroxide",       density: {v: 1440, src: "TEXT - at 20 C", est: false}, color: "#b5502e"}
+  UH25:  {name: "UH25 (UDMH + 25% hydrazine hydrate)", density: {v: 850, src: "EST - mixture of UDMH (791) and hydrazine hydrate (1032)", est: true}, color: "#e8e070"}
+  HTPB:  {name: "HTPB/AP composite solid",  density: {v: 1770, src: "TEXT - typical cast composite propellant", est: true}, color: "#c9a27a"}
+  PBAN:  {name: "PBAN/AP composite solid",  density: {v: 1770, src: "TEXT - typical cast composite propellant", est: true}, color: "#c9a27a"}
+
+# -----------------------------------------------------------------------------
+# Aerodynamics: generic slender-launcher drag coefficient vs Mach number
+# (referenced to the maximum frontal area of the vehicle incl. boosters)
+# -----------------------------------------------------------------------------
+aero:
+  cd_vs_mach:
+    v: [[0.0, 0.30], [0.6, 0.30], [0.8, 0.34], [0.95, 0.48], [1.05, 0.60], [1.2, 0.56],
+        [1.5, 0.47], [2.0, 0.39], [3.0, 0.31], [5.0, 0.25], [10.0, 0.22], [30.0, 0.22]]
+    src: "EST - generic curve shaped like published launch-vehicle Cd data (transonic peak near Mach 1.05)"
+    est: true
+
+# -----------------------------------------------------------------------------
+# Engine / motor library
+#   liquid engines: thrust_* and isp_* are per engine
+#   solid motors: a complete booster (case + grain + nozzle)
+# -----------------------------------------------------------------------------
+engines:
+
+  RS25:
+    name: "RS-25 (Space Shuttle Main Engine)"
+    kind: liquid
+    oxidizer: LOX
+    fuel: LH2
+    plume: hydrolox
+    thrust_sl_N:     {v: 1860000, src: "AR-RS25 - 418,000 lbf at 109% RPL", est: false}
+    thrust_vac_N:    {v: 2279000, src: "AR-RS25 - 512,300 lbf at 109% RPL", est: false}
+    isp_sl_s:        {v: 366, src: "AR-RS25", est: false}
+    isp_vac_s:       {v: 452, src: "AR-RS25", est: false}
+    mixture_ratio:   {v: 6.0, src: "AR-RS25 - O/F by mass", est: false}
+    mass_kg:         {v: 3527, src: "AR-RS25 - 7,775 lb", est: false}
+    length_m:        {v: 4.3, src: "AR-RS25 - 14 ft", est: false}
+    exit_diameter_m: {v: 2.4, src: "AR-RS25 - 7.5 ft nozzle exit", est: false}
+
+  RL10B2:
+    name: "RL10B-2 (ICPS engine)"
+    kind: liquid
+    oxidizer: LOX
+    fuel: LH2
+    plume: hydrolox
+    thrust_sl_N:     {v: 40000, src: "EST - vacuum engine; large nozzle would separate flow at sea level", est: true}
+    thrust_vac_N:    {v: 110100, src: "AR-RL10 - 24,750 lbf", est: false}
+    isp_sl_s:        {v: 170, src: "EST - vacuum-only engine", est: true}
+    isp_vac_s:       {v: 465.5, src: "AR-RL10", est: false}
+    mixture_ratio:   {v: 5.88, src: "AR-RL10", est: false}
+    mass_kg:         {v: 301, src: "AR-RL10 - 664 lb", est: false}
+    length_m:        {v: 4.15, src: "AR-RL10 - nozzle extension deployed", est: false}
+    exit_diameter_m: {v: 2.15, src: "AR-RL10", est: false}
+
+  F1:
+    name: "Rocketdyne F-1"
+    kind: liquid
+    oxidizer: LOX
+    fuel: RP1
+    plume: kerolox
+    thrust_sl_N:     {v: 6770000, src: "NASA-F1 - 1,522,000 lbf", est: false}
+    thrust_vac_N:    {v: 7770000, src: "NASA-F1 - 1,746,000 lbf", est: false}
+    isp_sl_s:        {v: 263, src: "NASA-F1", est: false}
+    isp_vac_s:       {v: 304, src: "NASA-F1", est: false}
+    mixture_ratio:   {v: 2.27, src: "NASA-F1", est: false}
+    mass_kg:         {v: 8391, src: "NASA-F1 - 18,500 lb dry", est: false}
+    length_m:        {v: 5.79, src: "NASA-F1 - 19 ft", est: false}
+    exit_diameter_m: {v: 3.76, src: "NASA-F1 - 12.3 ft", est: false}
+
+  J2:
+    name: "Rocketdyne J-2"
+    kind: liquid
+    oxidizer: LOX
+    fuel: LH2
+    plume: hydrolox
+    thrust_sl_N:     {v: 486200, src: "NASA-J2 - 109,300 lbf", est: false}
+    thrust_vac_N:    {v: 1033100, src: "NASA-J2 - 232,250 lbf", est: false}
+    isp_sl_s:        {v: 200, src: "NASA-J2", est: false}
+    isp_vac_s:       {v: 421, src: "NASA-J2", est: false}
+    mixture_ratio:   {v: 5.5, src: "NASA-J2 - nominal (ran between 4.5 and 5.5)", est: false}
+    mass_kg:         {v: 1788, src: "NASA-J2 - 3,942 lb", est: false}
+    length_m:        {v: 3.4, src: "NASA-J2 - 11.1 ft", est: false}
+    exit_diameter_m: {v: 2.0, src: "NASA-J2 - 6.6 ft", est: false}
+
+  Merlin1D:
+    name: "SpaceX Merlin 1D (sea level)"
+    kind: liquid
+    oxidizer: LOX
+    fuel: RP1
+    plume: kerolox
+    thrust_sl_N:     {v: 845000, src: "SPX-F9 - 7,607 kN for 9 engines", est: false}
+    thrust_vac_N:    {v: 914000, src: "SPX-F9 - 8,227 kN for 9 engines", est: false}
+    isp_sl_s:        {v: 282, src: "WIKI", est: false}
+    isp_vac_s:       {v: 311, src: "WIKI", est: false}
+    mixture_ratio:   {v: 2.36, src: "WIKI", est: false}
+    mass_kg:         {v: 470, src: "WIKI - approximate", est: true}
+    length_m:        {v: 2.9, src: "EST - scaled from photographs", est: true}
+    exit_diameter_m: {v: 0.92, src: "EST - scaled from photographs of the octaweb", est: true}
+
+  MVac:
+    name: "SpaceX Merlin Vacuum"
+    kind: liquid
+    oxidizer: LOX
+    fuel: RP1
+    plume: kerolox
+    thrust_sl_N:     {v: 420000, src: "EST - vacuum engine, never fired at sea level", est: true}
+    thrust_vac_N:    {v: 981000, src: "SPX-F9 - second stage thrust", est: false}
+    isp_sl_s:        {v: 150, src: "EST - vacuum engine", est: true}
+    isp_vac_s:       {v: 348, src: "WIKI", est: false}
+    mixture_ratio:   {v: 2.36, src: "WIKI", est: false}
+    mass_kg:         {v: 490, src: "EST", est: true}
+    length_m:        {v: 4.4, src: "EST - scaled from photographs", est: true}
+    exit_diameter_m: {v: 3.2, src: "EST - scaled from photographs", est: true}
+
+  Vikas:
+    name: "ISRO Vikas (high-thrust, LVM3 L110)"
+    kind: liquid
+    oxidizer: N2O4
+    fuel: UH25
+    plume: hypergolic
+    thrust_sl_N:     {v: 725000, src: "EST - from vacuum thrust and nozzle area", est: true}
+    thrust_vac_N:    {v: 804500, src: "ISRO-ENG / WIKI", est: false}
+    isp_sl_s:        {v: 262, src: "EST - consistent with constant mass flow", est: true}
+    isp_vac_s:       {v: 293, src: "ISRO-ENG / WIKI", est: false}
+    mixture_ratio:   {v: 1.7, src: "WIKI", est: false}
+    mass_kg:         {v: 900, src: "WIKI - approximate", est: true}
+    length_m:        {v: 3.0, src: "EST", est: true}
+    exit_diameter_m: {v: 1.0, src: "EST", est: true}
+
+  CE20:
+    name: "ISRO CE-20 cryogenic engine"
+    kind: liquid
+    oxidizer: LOX
+    fuel: LH2
+    plume: hydrolox
+    thrust_sl_N:     {v: 90000, src: "EST - vacuum engine, not designed for sea level", est: true}
+    thrust_vac_N:    {v: 186360, src: "ISRO-ENG - nominal 186.36 kN (uprated variants ~200 kN)", est: false}
+    isp_sl_s:        {v: 220, src: "EST - vacuum engine", est: true}
+    isp_vac_s:       {v: 442, src: "ISRO-ENG", est: false}
+    mixture_ratio:   {v: 5.05, src: "ISRO-ENG", est: false}
+    mass_kg:         {v: 588, src: "ISRO-ENG", est: false}
+    length_m:        {v: 2.2, src: "EST", est: true}
+    exit_diameter_m: {v: 1.5, src: "EST", est: true}
+
+  SLS_SRB:
+    name: "SLS 5-segment solid rocket booster"
+    kind: solid
+    propellant: PBAN
+    plume: solid
+    thrust_sl_N:          {v: 16000000, src: "NG-SRB - 3.6 million lbf maximum", est: false}
+    thrust_vac_N:         {v: 17600000, src: "EST - peak vacuum thrust from Isp ratio", est: true}
+    isp_sl_s:             {v: 242, src: "WIKI", est: false}
+    isp_vac_s:            {v: 267, src: "WIKI", est: false}
+    propellant_mass_kg:   {v: 631500, src: "WIKI - five-segment booster propellant", est: false}
+    inert_mass_kg:        {v: 98500, src: "EST - 730,000 kg gross minus propellant", est: true}
+    burn_time_s:          {v: 126, src: "NG-SRB", est: false}
+    length_m:             {v: 54.0, src: "NG-SRB - 177 ft", est: false}
+    diameter_m:           {v: 3.71, src: "NG-SRB - 12 ft", est: false}
+    exit_diameter_m:      {v: 3.9, src: "EST - nozzle exit, scaled from photographs", est: true}
+    nozzle_length_m:      {v: 4.5, src: "EST", est: true}
+    # normalised mass-flow (thrust) shape vs fraction of burn time; rescaled so
+    # that the whole grain is used in burn_time_s.  Shows the Max-Q "bucket".
+    thrust_curve:
+      v: [[0.0, 1.10], [0.04, 1.32], [0.15, 1.30], [0.28, 1.08], [0.38, 0.93], [0.50, 0.98],
+          [0.70, 0.98], [0.85, 0.86], [0.93, 0.55], [0.97, 0.20], [1.0, 0.0]]
+      src: "EST - shape digitised approximately from published RSRM/RSRMV thrust-time curves"
+      est: true
+
+  S200:
+    name: "ISRO S200 solid booster"
+    kind: solid
+    propellant: HTPB
+    plume: solid
+    thrust_sl_N:          {v: 4500000, src: "EST - from vacuum peak and Isp ratio", est: true}
+    thrust_vac_N:         {v: 5150000, src: "ISRO-LVM3 - maximum vacuum thrust", est: false}
+    isp_sl_s:             {v: 237, src: "EST", est: true}
+    isp_vac_s:            {v: 274.5, src: "ISRO-LVM3 / WIKI", est: false}
+    propellant_mass_kg:   {v: 207000, src: "ISRO-LVM3", est: false}
+    inert_mass_kg:        {v: 31000, src: "WIKI - approximate", est: true}
+    burn_time_s:          {v: 130, src: "ISRO-LVM3", est: false}
+    length_m:             {v: 25.0, src: "ISRO-LVM3", est: false}
+    diameter_m:           {v: 3.2, src: "ISRO-LVM3", est: false}
+    exit_diameter_m:      {v: 2.6, src: "EST", est: true}
+    nozzle_length_m:      {v: 3.0, src: "EST", est: true}
+    thrust_curve:
+      v: [[0.0, 0.95], [0.06, 1.20], [0.25, 1.16], [0.45, 1.05], [0.65, 0.98], [0.82, 0.90],
+          [0.92, 0.60], [0.97, 0.22], [1.0, 0.0]]
+      src: "EST - generic regressive-progressive shape for a large HTPB booster"
+      est: true
+
+# -----------------------------------------------------------------------------
+# Vehicles
+# -----------------------------------------------------------------------------
+vehicles:
+
+  SLS_B1:
+    name: "NASA SLS Block 1"
+    mission: "Artemis I (Nov 2022)"
+    site: KSC
+    boosters:
+      motor: SLS_SRB
+      count: 2
+      separation_delay_s: {v: 6, src: "NASA-ART1 - booster separation T+2:12, burnout ~T+2:06", est: true}
+      base_offset_m:      {v: 0.0, src: "EST - booster aft skirt level with core base", est: true}
+      skin: srb_white
+    stages:
+      - name: "Core stage"
+        short: "Core"
+        type: liquid
+        engine: RS25
+        engine_count: 4
+        propellant_mass_kg: {v: 990500, src: "NASA-SLS-RG - 196,000 gal LOX + 537,000 gal LH2 converted at boiling-point densities", est: true}
+        dry_mass_kg:        {v: 85275, src: "WIKI", est: false}
+        length_m:           {v: 64.6, src: "NASA-SLS-RG - 212 ft", est: false}
+        diameter_m:         {v: 8.4, src: "NASA-SLS-RG - 27.6 ft", est: false}
+        burn_time_s:        {v: 484, src: "NASA-ART1 - MECO at T+8:04", est: false}
+        ignition: {mode: liftoff}
+        separation_delay_s: {v: 12, src: "NASA-ART1 - core separation T+8:16", est: false}
+        residual_fraction:  {v: 0.01, src: "EST - unusable propellant", est: true}
+        tank_order: [LOX, LH2]
+        skin: orange_foam
+        interstage_above:
+          name: "LVSA (launch vehicle stage adapter)"
+          mass_kg:  {v: 4500, src: "EST", est: true}
+          length_m: {v: 8.4, src: "EST - scaled from NASA-SLS-RG drawing", est: true}
+          skin: white_paint
+      - name: "ICPS upper stage"
+        short: "ICPS"
+        type: liquid
+        engine: RL10B2
+        engine_count: 1
+        propellant_mass_kg: {v: 28576, src: "NASA-ICPS / WIKI - 32,066 kg gross minus 3,490 kg dry", est: true}
+        dry_mass_kg:        {v: 4490, src: "WIKI - 3,490 kg dry + ~1,000 kg Orion stage adapter (EST)", est: true}
+        length_m:           {v: 9.0, src: "EST - 13.7 m overall incl. RL10 nozzle extension (NASA-ICPS)", est: true}
+        diameter_m:         {v: 5.1, src: "NASA-ICPS", est: false}
+        burn_time_s:        {v: 1102, src: "NASA-ART1 - perigee-raise (22 s) + trans-lunar injection (~18 min) burns combined", est: true}
+        ignition: {mode: after_separation, delay_s: {v: 10, src: "EST - the real ~50 min coast is skipped", est: true}}
+        residual_fraction:  {v: 0.02, src: "EST", est: true}
+        tank_order: [LH2, LOX]
+        skin: white_paint
+    fairing:
+      type: tower
+      name: "Launch abort system + service-module panels"
+      mass_kg:     {v: 7700, src: "EST - LAS ~7,400 kg plus SM fairing panels", est: true}
+      length_m:    {v: 8.0, src: "EST - exposed tower length so stack height matches 98.1 m", est: true}
+      diameter_m:  {v: 5.0, src: "EST", est: true}
+      jettison: {mode: altitude, altitude_km: 108, q_Pa: 100}
+      skin: white_paint
+    payload:
+      name: "Orion spacecraft (CM + ESM)"
+      style: orion
+      mass_kg:     {v: 26520, src: "EST - Orion launch mass less LAS and fairings", est: true}
+      length_m:    {v: 8.1, src: "EST", est: true}
+      diameter_m:  {v: 5.0, src: "NASA-ART1", est: false}
+    defaults:
+      pitch_kick_time_s: 9
+      pitch_kick_angle_deg: 5.0
+      kick_duration_s: 10
+      payload_coast_s: 20
+    published:
+      liftoff_mass_kg: {v: 2608000, src: "NASA-SLS-RG - 5.75 million lb", est: false}
+      height_m:        {v: 98.1, src: "NASA-SLS-RG - 322 ft", est: false}
+      events:
+        booster_separation: {t_s: {v: 132, src: "NASA-ART1 - T+2:12", est: false}, alt_km: {v: 48, src: "EST - approximate", est: true}}
+        max_q:              {t_s: {v: 72, src: "EST - approximate, from broadcast", est: true}}
+        fairing_jettison:   {t_s: {v: 195, src: "NASA-ART1 - LAS jettison T+3:15", est: false}}
+        stage1_cutoff:      {t_s: {v: 484, src: "NASA-ART1 - MECO T+8:04", est: false}}
+        stage1_separation:  {t_s: {v: 496, src: "NASA-ART1 - core separation T+8:16", est: false}}
+
+  LVM3:
+    name: "ISRO LVM3"
+    mission: "LVM3-M4 / Chandrayaan-3 (Jul 2023)"
+    site: SHAR
+    boosters:
+      motor: S200
+      count: 2
+      separation_delay_s: {v: 1.0, src: "EST", est: true}
+      base_offset_m:      {v: 0.0, src: "EST - S200 nozzle exits level with the L110 engines", est: true}
+      skin: s200_grey
+    stages:
+      - name: "L110 core stage"
+        short: "L110"
+        type: liquid
+        engine: Vikas
+        engine_count: 2
+        propellant_mass_kg: {v: 116000, src: "ISRO-LVM3", est: false}
+        dry_mass_kg:        {v: 9000, src: "WIKI - approximate", est: true}
+        length_m:           {v: 18.4, src: "EST - 21.39 m (ISRO-LVM3) includes the 3 m interstage", est: true}
+        diameter_m:         {v: 4.0, src: "ISRO-LVM3", est: false}
+        burn_time_s:        {v: 203, src: "ISRO-LVM3", est: false}
+        ignition: {mode: time, time_s: {v: 108.1, src: "ISRO-CH3 - L110 ignition (air-lit) T+108.1 s", est: false}}
+        separation_delay_s: {v: 2.0, src: "EST", est: true}
+        residual_fraction:  {v: 0.015, src: "EST", est: true}
+        tank_order: [N2O4, UH25]
+        skin: white_paint
+        interstage_above:
+          name: "L110/C25 interstage"
+          mass_kg:  {v: 1500, src: "EST", est: true}
+          length_m: {v: 3.0, src: "EST", est: true}
+          skin: white_paint
+      - name: "C25 cryogenic upper stage"
+        short: "C25"
+        type: liquid
+        engine: CE20
+        engine_count: 1
+        propellant_mass_kg: {v: 28000, src: "ISRO-LVM3", est: false}
+        dry_mass_kg:        {v: 5500, src: "EST", est: true}
+        length_m:           {v: 11.3, src: "EST - 13.5 m overall (ISRO-LVM3) minus engine", est: true}
+        diameter_m:         {v: 4.0, src: "ISRO-LVM3", est: false}
+        burn_time_s:        {v: 646.5, src: "ISRO-CH3 - ignition T+307.9 s, cutoff T+954.4 s", est: false}
+        ignition: {mode: after_separation, delay_s: {v: 2.2, src: "ISRO-CH3", est: false}}
+        residual_fraction:  {v: 0.02, src: "EST", est: true}
+        tank_order: [LH2, LOX]
+        skin: white_paint
+    fairing:
+      type: clamshell
+      name: "Ogive payload fairing"
+      mass_kg:     {v: 4000, src: "EST", est: true}
+      length_m:    {v: 10.75, src: "ISRO-LVM3", est: false}
+      diameter_m:  {v: 5.0, src: "ISRO-LVM3", est: false}
+      jettison: {mode: altitude, altitude_km: 115, q_Pa: 100}
+      skin: white_paint
+    payload:
+      name: "Chandrayaan-3 integrated module"
+      style: satellite
+      mass_kg:     {v: 3900, src: "ISRO-CH3", est: false}
+      length_m:    {v: 4.0, src: "EST", est: true}
+      diameter_m:  {v: 3.2, src: "EST", est: true}
+    defaults:
+      pitch_kick_time_s: 7
+      pitch_kick_angle_deg: 2.4
+      kick_duration_s: 10
+      payload_coast_s: 14.7
+    published:
+      liftoff_mass_kg: {v: 640000, src: "ISRO-LVM3", est: false}
+      height_m:        {v: 43.5, src: "ISRO-LVM3", est: false}
+      events:
+        core_ignition:      {t_s: {v: 108.1, src: "ISRO-CH3", est: false}}
+        booster_separation: {t_s: {v: 127.2, src: "ISRO-CH3", est: false}}
+        fairing_jettison:   {t_s: {v: 194.9, src: "ISRO-CH3", est: false}, alt_km: {v: 115, src: "EST - approximate", est: true}}
+        stage1_separation:  {t_s: {v: 305.7, src: "ISRO-CH3 - L110 separation", est: false}}
+        upper_cutoff:       {t_s: {v: 954.4, src: "ISRO-CH3 - C25 cutoff", est: false}}
+        payload_separation: {t_s: {v: 969.1, src: "ISRO-CH3 - spacecraft separation", est: false}, alt_km: {v: 179, src: "EST - near perigee of the 170 x 36,500 km orbit", est: true}}
+
+  F9_B5:
+    name: "SpaceX Falcon 9 Block 5"
+    mission: "Typical Starlink launch"
+    site: KSC
+    stages:
+      - name: "First stage"
+        short: "S1"
+        type: liquid
+        engine: Merlin1D
+        engine_count: 9
+        propellant_mass_kg: {v: 411000, src: "WIKI - approximate LOX + RP-1 load", est: true}
+        dry_mass_kg:        {v: 24100, src: "WIKI - ~25,600 kg incl. interstage, interstage split out (EST)", est: true}
+        length_m:           {v: 41.2, src: "EST - 70 m total minus upper parts", est: true}
+        diameter_m:         {v: 3.7, src: "SPX-F9", est: false}
+        burn_time_s:        {v: 162, src: "SPX-F9", est: false}
+        ignition: {mode: liftoff}
+        separation_delay_s: {v: 3.0, src: "SPX-WEB - stage separation ~3 s after MECO", est: false}
+        residual_fraction:  {v: 0.06, src: "EST - propellant kept for boost-back and landing", est: true}
+        tank_order: [LOX, RP1]
+        skin: white_paint
+        features: [octaweb, grid_fins, landing_legs]
+        interstage_above:
+          name: "Carbon-composite interstage"
+          mass_kg:  {v: 1500, src: "EST", est: true}
+          length_m: {v: 6.5, src: "EST", est: true}
+          skin: carbon_fibre
+      - name: "Second stage"
+        short: "S2"
+        type: liquid
+        engine: MVac
+        engine_count: 1
+        propellant_mass_kg: {v: 107500, src: "WIKI - approximate", est: true}
+        dry_mass_kg:        {v: 4000, src: "WIKI - approximate", est: true}
+        length_m:           {v: 9.2, src: "EST", est: true}
+        diameter_m:         {v: 3.7, src: "SPX-F9", est: false}
+        burn_time_s:        {v: 397, src: "SPX-F9", est: false}
+        ignition: {mode: after_separation, delay_s: {v: 7, src: "SPX-WEB", est: false}}
+        residual_fraction:  {v: 0.02, src: "EST", est: true}
+        tank_order: [LOX, RP1]
+        skin: white_paint
+    fairing:
+      type: clamshell
+      name: "Payload fairing"
+      mass_kg:     {v: 1900, src: "EST - widely quoted ~1,900 kg", est: true}
+      length_m:    {v: 13.1, src: "SPX-F9", est: false}
+      diameter_m:  {v: 5.2, src: "SPX-F9", est: false}
+      jettison: {mode: altitude, altitude_km: 110, q_Pa: 100}
+      skin: white_paint
+    payload:
+      name: "Starlink satellite stack"
+      style: starlink
+      mass_kg:     {v: 17000, src: "EST - typical Starlink V2-mini stack", est: true}
+      length_m:    {v: 6.0, src: "EST", est: true}
+      diameter_m:  {v: 4.2, src: "EST", est: true}
+    defaults:
+      pitch_kick_time_s: 8
+      pitch_kick_angle_deg: 2.6
+      kick_duration_s: 10
+      payload_coast_s: 20
+    published:
+      liftoff_mass_kg: {v: 549054, src: "SPX-F9 - vehicle mass, believed to exclude payload", est: false, excludes_payload: true}
+      height_m:        {v: 70.0, src: "SPX-F9", est: false}
+      events:
+        max_q:              {t_s: {v: 72, src: "SPX-WEB - typical", est: true}}
+        stage1_cutoff:      {t_s: {v: 147, src: "SPX-WEB - typical MECO T+2:27", est: true}, alt_km: {v: 68, src: "SPX-WEB - typical", est: true}}
+        stage1_separation:  {t_s: {v: 150, src: "SPX-WEB - typical", est: true}}
+        fairing_jettison:   {t_s: {v: 175, src: "SPX-WEB - typical", est: true}}
+        upper_cutoff:       {t_s: {v: 526, src: "SPX-WEB - typical SECO-1 T+8:46", est: true}}
+
+  SATURN_V:
+    name: "NASA Saturn V"
+    mission: "Apollo 11 / AS-506 (Jul 1969)"
+    site: KSC
+    stages:
+      - name: "S-IC first stage"
+        short: "S-IC"
+        type: liquid
+        engine: F1
+        engine_count: 5
+        propellant_mass_kg: {v: 2160000, src: "WIKI / NASA-SATV - 2,290,000 kg gross minus dry", est: false}
+        dry_mass_kg:        {v: 130000, src: "WIKI", est: false}
+        length_m:           {v: 42.1, src: "NASA-SATV - 138 ft", est: false}
+        diameter_m:         {v: 10.1, src: "NASA-SATV - 33 ft", est: false}
+        burn_time_s:        {v: 161.6, src: "NASA-AS506 - outboard engine cutoff T+161.6 s", est: false}
+        ignition: {mode: liftoff}
+        separation_delay_s: {v: 0.7, src: "NASA-AS506 - S-IC/S-II separation T+162.3 s", est: false}
+        residual_fraction:  {v: 0.01, src: "EST", est: true}
+        throttle_steps: {v: [[0, 1.0], [135.2, 0.8]], src: "NASA-AS506 - centre engine cutoff at T+135.2 s (4 of 5 engines)", est: false}
+        tank_order: [LOX, RP1]
+        skin: saturn_sic
+        features: [fins]
+        interstage_above:
+          name: "S-IC/S-II aft interstage"
+          mass_kg:  {v: 5200, src: "EST", est: true}
+          length_m: {v: 5.5, src: "EST - scaled from NASA-SATV drawing", est: true}
+          skin: white_paint
+          jettison_after_upper_ignition_s: {v: 28.3, src: "NASA-AS506 - S-II ignition T+164.0 s, interstage jettison T+192.3 s", est: false}
+      - name: "S-II second stage"
+        short: "S-II"
+        type: liquid
+        engine: J2
+        engine_count: 5
+        propellant_mass_kg: {v: 444000, src: "WIKI - 480,000 kg gross minus dry", est: false}
+        dry_mass_kg:        {v: 36000, src: "WIKI", est: false}
+        length_m:           {v: 18.2, src: "EST - 24.8 m (NASA-SATV) includes the aft interstage", est: true}
+        diameter_m:         {v: 10.1, src: "NASA-SATV", est: false}
+        burn_time_s:        {v: 384.2, src: "NASA-AS506 - ignition T+164.0 s, cutoff T+548.2 s", est: false}
+        ignition: {mode: after_separation, delay_s: {v: 1.7, src: "NASA-AS506", est: false}}
+        separation_delay_s: {v: 1.0, src: "NASA-AS506 - S-II/S-IVB separation T+549.2 s", est: false}
+        residual_fraction:  {v: 0.01, src: "EST", est: true}
+        throttle_steps: {v: [[0, 1.0], [296.7, 0.8]], src: "NASA-AS506 - centre engine cutoff T+460.7 s", est: false}
+        tank_order: [LH2, LOX]
+        skin: saturn_sii
+        interstage_above:
+          name: "S-II/S-IVB interstage"
+          mass_kg:  {v: 3650, src: "EST", est: true}
+          length_m: {v: 5.2, src: "EST", est: true}
+          skin: white_paint
+      - name: "S-IVB third stage (+ IU)"
+        short: "S-IVB"
+        type: liquid
+        engine: J2
+        engine_count: 1
+        propellant_mass_kg: {v: 106600, src: "EST - from published LOX and LH2 loads", est: true}
+        dry_mass_kg:        {v: 13300, src: "EST - S-IVB ~11,300 kg + instrument unit ~2,000 kg", est: true}
+        length_m:           {v: 14.3, src: "EST - 17.8 m (NASA-SATV) incl. J-2 nozzle, plus IU", est: true}
+        diameter_m:         {v: 6.6, src: "NASA-SATV - 21.7 ft", est: false}
+        burn_time_s:        {v: 147.1, src: "NASA-AS506 - first burn T+552.2 s to T+699.3 s (rest kept for TLI)", est: false}
+        ignition: {mode: after_separation, delay_s: {v: 3.0, src: "NASA-AS506", est: false}}
+        residual_fraction:  {v: 0.01, src: "EST", est: true}
+        tank_order: [LH2, LOX]
+        skin: saturn_sivb
+    fairing:
+      type: tower
+      name: "Launch escape tower"
+      mass_kg:     {v: 4200, src: "NASA-SATV - approximate", est: true}
+      length_m:    {v: 5.8, src: "EST - exposed length above the command module", est: true}
+      diameter_m:  {v: 3.9, src: "NASA-SATV - CM diameter", est: false}
+      jettison: {mode: altitude, altitude_km: 98, q_Pa: 100}
+      skin: white_paint
+    payload:
+      name: "Apollo CSM + LM in SLA"
+      style: apollo
+      mass_kg:     {v: 45700, src: "WIKI - CSM 28,800 + LM 15,100 + SLA ~1,800 (EST)", est: true}
+      length_m:    {v: 19.5, src: "NASA-SATV - SLA 8.5 m + SM + CM", est: true}
+      diameter_m:  {v: 6.6, src: "NASA-SATV", est: false}
+    defaults:
+      pitch_kick_time_s: 12
+      pitch_kick_angle_deg: 0.32
+      kick_duration_s: 10
+      payload_coast_s: 10
+    published:
+      liftoff_mass_kg: {v: 2970000, src: "WIKI - 6.5 million lb", est: false}
+      height_m:        {v: 110.6, src: "NASA-SATV - 363 ft", est: false}
+      events:
+        max_q:              {t_s: {v: 83.0, src: "NASA-AS506", est: false}}
+        stage1_cutoff:      {t_s: {v: 161.6, src: "NASA-AS506", est: false}, alt_km: {v: 67, src: "NASA-AS506 - approximate", est: true}}
+        stage1_separation:  {t_s: {v: 162.3, src: "NASA-AS506", est: false}}
+        interstage_jettison: {t_s: {v: 192.3, src: "NASA-AS506", est: false}}
+        fairing_jettison:   {t_s: {v: 197.9, src: "NASA-AS506 - launch escape tower jettison", est: false}}
+        stage2_cutoff:      {t_s: {v: 548.2, src: "NASA-AS506", est: false}, alt_km: {v: 176, src: "NASA-AS506 - approximate", est: true}}
+        stage2_separation:  {t_s: {v: 549.2, src: "NASA-AS506", est: false}}
+        upper_cutoff:       {t_s: {v: 699.3, src: "NASA-AS506 - S-IVB first cutoff", est: false}, alt_km: {v: 191, src: "NASA-AS506 - approximate", est: true}}
+        payload_separation: {t_s: {v: 709.3, src: "NASA-AS506 - orbit insertion (real CSM separation came after TLI)", est: false}}
+
+# Launch sites offered in the UI
+sites:
+  SHAR: {name: "Sriharikota (SDSC-SHAR)", latitude_deg: 13.7}
+  KSC:  {name: "Kennedy Space Center",    latitude_deg: 28.5}

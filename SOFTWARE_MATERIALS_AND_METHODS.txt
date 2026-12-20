@@ -1,0 +1,406 @@
+=====================================================================
+ROCKET CG SIMULATOR - SOFTWARE MATERIALS AND METHODS
+=====================================================================
+Project  : Simulation of the centre-of-gravity (CG) shift of an orbital
+           launch vehicle from liftoff to payload separation
+Purpose  : First-year Engineering Mechanics experiential-learning demo
+Language : Python 3.11 (developed and tested on 3.11.17; the launch
+           scripts accept 3.11 - 3.13)
+Version  : rocketcg 1.0.0
+Platforms: Developed and tested on macOS. Windows launcher provided
+           (run_windows.bat); all required packages have Windows builds.
+
+This file lists every Python tool, library and source file in the
+project, with what it was used for, where, and why it was chosen.
+
+
+---------------------------------------------------------------------
+1. PYTHON AND ENVIRONMENT
+---------------------------------------------------------------------
+Python 3.11
+    Interpreter for the whole project. Python 3.11 or newer is needed
+    for the type-hint syntax used throughout (e.g. "float | None",
+    "list[str]"). 3.11-3.13 are recommended because the 3D library (VTK)
+    publishes ready-made installers for these versions. (Python 3.15 on
+    the development machine had no VTK build, so 3.11 was used.)
+
+venv (Python standard library, "python -m venv")
+    A private virtual environment in the .venv folder, so the app's
+    packages never conflict with other software on the laptop. It is
+    created automatically by run_windows.bat / run_mac.sh. The .venv
+    folder is NOT part of the deliverable; it can be rebuilt from
+    requirements.txt.
+
+pip
+    Installs the packages listed in requirements.txt. Internet is needed
+    for the first install only; the app then runs fully offline.
+
+
+---------------------------------------------------------------------
+2. THIRD-PARTY LIBRARIES DIRECTLY USED (requirements.txt)
+---------------------------------------------------------------------
+Exact versions below are pinned in requirements.txt and are the versions
+used for all results.
+
+numpy 2.4.6
+    Numerical arrays and vectorised maths.
+    Used in:
+      physics/simulator.py   state and result arrays; time look-up by
+                             np.searchsorted; interpolation of stored
+                             results with np.interp
+      render/textures.py     procedural image textures (paint, foam,
+                             carbon-fibre weave, brushed metal, Saturn V
+                             roll pattern, ground) generated as pixel
+                             arrays, with seeded random noise
+                             (np.random.default_rng)
+      render/meshes.py       vertex, normal and texture-coordinate arrays
+                             for revolved bodies, plumes and stars
+      render/scene.py        4x4 pose matrices for pitch rotation and
+                             separated-part drift (np.interp)
+      ui/plots.py            data for the live and comparison charts
+    Why: fast array maths, and the standard array format shared by
+    PyVista and Matplotlib.
+
+PyYAML 6.0.5   (imported as "yaml")
+    Reads and writes YAML text files.
+    Used in:
+      data/loader.py         reads data/rocket_data.yaml with yaml.safe_load (all vehicle,
+                             engine, propellant, drag and site data)
+      ui/custom_builder.py   exports a user-built vehicle (yaml.safe_dump) as YAML that
+                             can be pasted into the data file
+    Why: the brief asked for all data in a separate, human-editable file
+    with a source note on every number. YAML allows comments and the
+    {v, src, est} layout used for each value.
+
+PySide6 6.12.1   (Qt 6 for Python; accessed through QtPy)
+    The graphical user interface toolkit: windows, buttons, spin boxes,
+    tables, tabs, splitters, dialogs, timers and keyboard shortcuts.
+    Used in:
+      ui/main_window.py      main window: control panel, 3D view,
+                             transport bar (play, pause, scrub, 1x-50x
+                             speed), result tabs, exports
+      ui/custom_builder.py   the custom-vehicle builder dialog
+      ui/theme.py            fixed light colour theme ("Fusion" style)
+      __main__.py            QApplication start-up
+    Why: it is a complete, cross-platform desktop toolkit with an
+    official licence-friendly (LGPL) Python binding, and it is the
+    toolkit PyVista's Qt integration supports.
+
+QtPy 2.4.3
+    A thin layer that lets the code import "qtpy" instead of one
+    specific Qt binding. The environment variable QT_API is set to
+    "pyside6" in __main__.py before any Qt import. Used by every file in
+    ui/ and by __main__.py.
+    Why: it keeps PyVista, Matplotlib and the app all on the same Qt
+    binding and makes switching binding a one-line change.
+
+VTK 9.7.2   (the Visualization Toolkit, imported as "vtk")
+    The 3D rendering engine underneath PyVista. Used directly in
+    render/scene.py for features PyVista does not wrap:
+      - vtkBillboardTextActor3D   labels that always face the camera
+                                  (CG label, ruler numbers, "CG at liftoff")
+      - vtkTextActor              the on-screen HUD (flight data, event
+                                  banners)
+      - actor property calls for physically based rendering (PBR):
+        base-colour textures (SetBaseColorTexture, sRGB), metallic and
+        roughness values, ambient/diffuse/specular for "unlit" objects
+      - the six-face cube-map set-up used as the image-based "sky"
+        environment light
+    Why: only VTK offers PBR materials, image-based lighting and
+    screen-space ambient occlusion in a pip-installable Python package.
+
+PyVista 0.49.3
+    A friendly Python layer over VTK. Used in render/ and export.py:
+      render/meshes.py       building meshes: surfaces of revolution
+                             (rocket bodies, nose cones, engine bells),
+                             boxes, cylinders, plume geometry, ground
+                             plane, star field (glyphs)
+      render/materials.py    material definitions (colour, metallic,
+                             roughness, textures) per skin
+      render/scene.py        the Plotter: lights, camera, environment
+                             texture, depth peeling (see-through x-ray
+                             tank shells), FXAA anti-aliasing and
+                             screen-space ambient occlusion (SSAO) used
+                             for soft contact shading at "high" quality
+      export.py              plotter.screenshot() frames for the MP4;
+                             also the PNG export of the 3D view
+    Why: procedural meshes with correct proportions and PBR in a few
+    lines of Python.
+
+pyvistaqt 0.14.2
+    Embeds a PyVista/VTK render window inside a Qt widget
+    ("QtInteractor"). Used in ui/main_window.py so the 3D view sits next
+    to the Qt controls and plots in one window, with mouse orbit/zoom.
+
+Matplotlib 3.11.2
+    2D plotting. Used in ui/plots.py:
+      - "Live plots" tab: CG from nose and from base, total mass,
+        altitude, inertial velocity, acceleration in g, dynamic
+        pressure, with event markers and a moving time cursor
+      - "Compare" tab: CG shift, CG as % of liftoff length and mass
+        remaining for two vehicles on shared axes
+      - PNG export of the plots (Figure.savefig)
+    The Qt "backend_qtagg" canvas (FigureCanvasQTAgg) draws the figures
+    inside the Qt window.
+    Why: the standard scientific plotting library, with embeddable
+    figures and publication-quality PNG output.
+
+imageio 2.38.2  and  imageio-ffmpeg 0.8.2
+    MP4 video export (export.py, function render_movie). Each 3D frame
+    is captured and written with imageio.get_writer; imageio-ffmpeg
+    supplies a bundled ffmpeg encoder (H.264), so ffmpeg does not need
+    to be installed separately. Frames are cropped to a multiple of 16
+    pixels for player compatibility.
+
+pytest 9.2.0
+    The test runner for the unit tests in tests/ (see section 5).
+
+
+---------------------------------------------------------------------
+3. PYTHON STANDARD-LIBRARY MODULES USED
+---------------------------------------------------------------------
+(no installation needed - these ship with Python)
+  math          physics and geometry (sqrt, sin, cos, pi, ...)
+  dataclasses   typed data records: engine, stage, vehicle, simulation
+                result, event, mass-property component classes
+  typing        type hints (NamedTuple, Callable, Sequence, ...)
+  bisect        fast table look-ups: standard-atmosphere layers, drag
+                coefficient vs Mach, thrust-curve segments
+  functools     lru_cache - caches generated textures/materials
+  pathlib       file paths (data file, export default names)
+  csv           CSV export of the time history (export.py)
+  copy          deep copy of a vehicle definition, so editing a copy
+                (custom vehicles, per-run settings) never alters the
+                loaded data (data/loader.py)
+  argparse      command-line options: --vehicle, --quality, --safe,
+                --check (__main__.py)
+  os, sys       environment variable QT_API, exit codes
+  traceback     error dialog in the GUI (__main__.py, main_window.py)
+  time          time.perf_counter() - real-time playback clock and the
+                simulation timing printed in the status bar
+  textwrap      line-wrapping the on-screen event captions
+
+
+---------------------------------------------------------------------
+4. INDIRECT (AUTOMATICALLY INSTALLED) PACKAGES
+---------------------------------------------------------------------
+These are not imported by the project's own code. pip installs them
+because the libraries above depend on them. Versions are those in the
+tested environment.
+
+  Needed by Matplotlib : pillow 13.0.0, contourpy 1.3.3, cycler 0.12.1,
+                         fonttools 4.69.1, kiwisolver 1.5.1,
+                         pyparsing 3.3.4, python-dateutil 4.0.0,
+                         packaging 26.4
+  Needed by PySide6    : PySide6_Essentials 6.12.1, PySide6_Addons
+                         6.12.1, shiboken6 6.12.1 (plus PySide6_Pdf and
+                         PySide6_WebEngine in this environment)
+  Needed by PyVista    : pooch 1.9.0, scooby 0.12.1, cyclopts 5.8.1,
+                         pyvista-validation 0.2.2, typing_extensions
+                         4.16.0, platformdirs 4.16.0, requests 2.34.2
+                         (with urllib3, idna, certifi, charset-normalizer)
+  Needed by cyclopts   : attrs, docstring_parser, rich, rich-rst,
+                         markdown-it-py, mdurl, Pygments
+  Needed by pytest     : iniconfig 2.3.1, pluggy 1.7.0
+  Other                : tzdata 2026.6; on macOS only, pyobjc-core and
+                         pyobjc-framework-Cocoa 13.1 (macOS helper
+                         libraries, not used on Windows)
+
+
+---------------------------------------------------------------------
+5. SOURCE FILES (about 4,800 lines of Python in the package,
+   about 200 in the tests)
+---------------------------------------------------------------------
+Top level
+  README.md                  user guide: setup, demo script, model
+                             description, simplifications, data editing,
+                             verification, troubleshooting
+  requirements.txt           pinned package versions
+  run_windows.bat            Windows launcher: creates .venv on first run,
+                             installs requirements, starts the app
+  run_mac.sh                 same for macOS / Linux
+  SOFTWARE_MATERIALS_AND_METHODS.txt   this file
+
+rocketcg/  (the application package; start with "python -m rocketcg")
+  __init__.py                package marker and version
+  __main__.py                entry point: command-line options, Qt
+                             start-up, error dialog, "--check" mode
+                             (runs all vehicles without the GUI)
+  sanity.py                  sanity check: compares simulated staging
+                             times, altitudes, liftoff mass and height
+                             with published figures; printed after every
+                             run and shown in the "Sanity check" tab
+  export.py                  CSV export (time history + events) and MP4
+                             movie export
+
+rocketcg/data/
+  rocket_data.yaml           THE EDITABLE DATA FILE. Propellant densities,
+                             Cd-vs-Mach table, 10 engines/motors
+                             (RS-25, RL10B-2, F-1, J-2, Merlin 1D, MVac,
+                             Vikas, CE-20, SLS 5-segment SRB, S200),
+                             4 vehicles (SLS Block 1, LVM3, Falcon 9
+                             Block 5, Saturn V), launch sites, and 20
+                             reference sources. Every number carries a
+                             source note and an "est" flag: 135 values are
+                             marked as published (est: false), 107 as
+                             estimated or derived (est: true).
+  loader.py                  reads and validates the YAML into typed
+                             dataclasses; records the source of every
+                             value for the "Data sources" tab
+
+rocketcg/physics/
+  atmosphere.py              US Standard Atmosphere 1976: temperature,
+                             pressure, density, speed of sound vs
+                             altitude (7 layers to 86 km, then a tabulated
+                             log-interpolated model to 1000 km)
+  aero.py                    drag coefficient vs Mach number
+                             (table + linear interpolation)
+  propulsion.py              engines: thrust and Isp interpolated with
+                             ambient pressure; mass flow = thrust /
+                             (Isp x g0); solid motors with a normalised
+                             thrust-time curve; throttle steps
+  simulator.py               the flight simulation: 2D point mass over a
+                             round Earth, guidance (vertical rise, pitch
+                             kick, gravity turn, optional altitude hold),
+                             RK4 integration, exact event location,
+                             staging logic, post-processing
+  setup.py                   default settings for each vehicle and a
+                             one-call "run this vehicle" helper
+
+rocketcg/massprops/
+  components.py              the CG model: structure, point mass, liquid
+                             tank (settled liquid, level drops as it
+                             drains) and solid grain (radial burn from the
+                             bore outward); total mass, CG and pitch
+                             moment of inertia
+  vehicle.py                 builds the full component stack from the data
+                             file: tank and engine positions, interstages,
+                             boosters, fairing / escape tower, payload; also
+                             the geometry used for the 3D meshes
+
+rocketcg/render/
+  textures.py                procedural textures (numpy images)
+  materials.py               PBR material table for every surface type
+  meshes.py                  mesh builders (revolve, annulus, plume,
+                             smoke, stars, ground)
+  scene.py                   the 3D scene: lights, sky, pad, animation
+                             of parts, separation drift, plumes, x-ray
+                             mode, CG marker and ruler, HUD, cameras
+
+rocketcg/ui/
+  main_window.py             main window and playback control
+  plots.py                   live plots, comparison chart, results table
+                             data
+  custom_builder.py          custom-vehicle dialog with live liftoff
+                             mass, thrust-to-weight and delta-v summary
+  theme.py                   fixed light theme so the app looks the same
+                             on every laptop
+
+tests/  (pytest)
+  conftest.py                shared fixtures: data file loaded once, each
+                             preset simulated once
+  test_mass_properties.py    liftoff mass equals the data-file sum for
+                             each vehicle; two-point-mass CG and inertia;
+                             a dropped mass shifts the CG; liquid-tank CG
+                             moves aft as it drains; solid-grain CG stays
+                             fixed while the bore grows
+  test_simulation.py         mass and propellant never negative; mass
+                             never increases; CG stays inside the vehicle;
+                             staging events occur in the correct order;
+                             each stage separation moves the CG toward
+                             the nose; atmosphere matches USSA76 tables
+  Result: 30 tests, all passing.
+
+
+---------------------------------------------------------------------
+6. NUMERICAL METHODS AND MODELS (with where they are implemented)
+---------------------------------------------------------------------
+Fixed-step RK4 (4th-order Runge-Kutta), step 0.1 s   physics/simulator.py
+    Integrates position and velocity. Chosen for accuracy and because
+    it is short enough to read in a lecture.
+
+Event detection by regula falsi (Illinois variant)   physics/simulator.py
+    When an event function (e.g. propellant exhausted, altitude reached)
+    changes sign inside a step, the step is shortened to land exactly on
+    the event. Each event stores mass and CG just before and after, which
+    gives the visible CG jump at separations.
+
+Mass properties recomputed every step   massprops/components.py
+    Total mass = sum(m_i); CG = sum(m_i x_i) / sum(m_i); pitch inertia
+    about the CG = sum(I_i + m_i d_i^2) (parallel-axis theorem, including
+    the sideways offset of strap-on boosters).
+
+Liquid tanks   massprops/components.py
+    Liquid column height h = m / (rho A) sits on the tank bottom under
+    thrust, so the tank CG is at (bottom - h/2) and slides aft as the
+    tank drains. Ox and fuel drain at the engine mixture ratio. Tanks are
+    sized from density with 3 % ullage.
+
+Solid grains   massprops/components.py
+    Hollow cylinder burning from the inside out: bore radius
+    r = sqrt(R^2 - m / (rho pi L)). The grain keeps its length and stays
+    centred, so its CG does not move; only its mass drops. Thrust follows
+    a normalised thrust-time curve (mean 1).
+
+Propulsion   physics/propulsion.py
+    mdot = T / (Isp g0); thrust and Isp linearly interpolated by ambient
+    pressure between sea-level and vacuum values.
+
+Atmosphere and drag   physics/atmosphere.py, physics/aero.py
+    US Standard Atmosphere 1976; Mach-dependent drag coefficient.
+
+Guidance   physics/simulator.py
+    Vertical rise, then a pitch-over kick (time, angle and duration are
+    user inputs), then a gravity turn (thrust along the velocity vector;
+    air-relative velocity at low altitude, blended to inertial velocity
+    between 50 and 100 km). An optional altitude hold above 90 km tilts
+    thrust up just enough to stop the vehicle sinking during long
+    upper-stage burns.
+
+Optional Earth rotation   physics/simulator.py
+    Rotating-Earth initial velocity at the chosen latitude (default
+    13.7 deg N Sriharikota; preset 28.5 deg N Kennedy Space Center).
+
+3D rendering   render/scene.py
+    Physically based materials, a sky cube-map as image-based lighting,
+    SSAO for soft contact shading, depth peeling for the see-through
+    x-ray mode. Separated stages drift away following the integral of the
+    vehicle's non-gravitational acceleration. Note: real shadow maps were
+    tried but the VTK shadow pass disables the PBR materials, so SSAO is
+    used instead for soft shading.
+
+
+---------------------------------------------------------------------
+7. DATA SOURCES (stored in rocket_data.yaml, "references" section)
+---------------------------------------------------------------------
+NASA Space Launch System Reference Guide (2022); NASA Artemis I press kit;
+Aerojet Rocketdyne RS-25 and RL10B-2 data sheets; Northrop Grumman SLS
+five-segment booster fact sheet; NASA/ULA ICPS fact sheet; ISRO LVM3 page,
+LVM3-M4/Chandrayaan-3 brochure, and LPSC engine descriptions; SpaceX
+Falcon 9 page, Falcon User's Guide (2021) and launch webcasts; NASA MSFC
+Saturn V Flight Manual SA-503, AS-506 (Apollo 11) Flight Evaluation Report,
+and F-1 / J-2 engine fact sheets; U.S. Standard Atmosphere 1976; standard
+engineering textbook values; Wikipedia (secondary source); and estimates
+made for this app (flagged est: true with a note).
+Values marked est: true (mainly internal tank and structure positions,
+stage dry-mass splits and some drag and thrust-curve details) should be
+checked against the original sources before being quoted.
+
+
+---------------------------------------------------------------------
+8. DEVELOPMENT AND VERIFICATION TOOLS (not part of the deliverable)
+---------------------------------------------------------------------
+- pytest (above) for the 30 unit tests.
+- The built-in "--check" mode (python -m rocketcg --check) runs all four
+  vehicles without a window and prints the sanity-check tables comparing
+  simulated and published staging times/altitudes.
+- pyflakes (static code check) was used once during development to find
+  unused imports and variables; it is not in requirements.txt.
+- Short throw-away Python scripts (kept outside the project folder) were
+  used during development to render off-screen test images of each
+  vehicle and to drive the GUI automatically (play, scrub, change camera
+  and quality, export CSV/PNG/MP4) for checking.
+- The code was written with the help of an AI coding assistant (Claude
+  Code); the physics, data and results were checked by running the
+  program, the unit tests and the sanity check against published values.
+  (Delete this line if it is not relevant for your report.)
